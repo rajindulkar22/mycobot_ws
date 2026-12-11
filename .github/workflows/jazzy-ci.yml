@@ -24,6 +24,15 @@ jobs:
         shell: bash
 
     steps:
+      # Job runs inside osrf/ros (no git-lfs by default); install before LFS checkout.
+      - name: Install git + git-lfs
+        run: |
+          set -euo pipefail
+          export DEBIAN_FRONTEND=noninteractive
+          apt-get update
+          apt-get install -y --no-install-recommends git git-lfs ca-certificates
+          git lfs install --system
+
       - name: Checkout into colcon src/
         uses: actions/checkout@v4
         with:
@@ -42,6 +51,7 @@ jobs:
             python3-vcstool \
             python3-pytest \
             git \
+            git-lfs \
             ros-jazzy-ros-gz \
             ros-jazzy-gz-ros2-control \
             ros-jazzy-ros2-control \
