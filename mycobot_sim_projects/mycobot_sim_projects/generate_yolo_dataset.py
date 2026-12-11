@@ -10,6 +10,7 @@ import cv2
 import numpy as np
 import rclpy
 from cv_bridge import CvBridge
+from mycobot_sim_projects.vision_geometry import format_yolo_label
 from mycobot_yolo_assets.paths import default_dataset_dir
 from rclpy.node import Node
 from rclpy.qos import qos_profile_sensor_data
@@ -305,20 +306,7 @@ names:
 
     @staticmethod
     def yolo_label(class_id, box, image_width, image_height):
-        x1, y1, x2, y2 = box
-
-        centre_x = ((x1 + x2) / 2.0) / image_width
-        centre_y = ((y1 + y2) / 2.0) / image_height
-        width = (x2 - x1) / image_width
-        height = (y2 - y1) / image_height
-
-        return (
-            f"{class_id} "
-            f"{centre_x:.6f} "
-            f"{centre_y:.6f} "
-            f"{width:.6f} "
-            f"{height:.6f}"
-        )
+        return format_yolo_label(class_id, box, image_width, image_height)
 
     def wait_for_camera_frames(self, number_of_frames=1):
         target_frame = self.frame_number + number_of_frames

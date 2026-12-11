@@ -1,0 +1,14 @@
+# Pinned upstream Elephant Robotics ROS 2 packages (Humble branch tip).
+# Official mycobot_ros2 has no Jazzy branch; these packages are built on Jazzy
+# for simulation description/meshes. Clone beside this repo under the colcon
+# workspace `src/` tree:
+#
+#   cd /root/mycobot_ws/src
+#   vcs import < mycobot_ros2.repos
+#   # or: bash scripts/fetch-mycobot-ros2.sh
+#
+repositories:
+  mycobot_ros2:
+    type: git
+    url: https://github.com/elephantrobotics/mycobot_ros2.git
+    version: 03e6f94e522c84ee8a07e8c08c0860b976169717

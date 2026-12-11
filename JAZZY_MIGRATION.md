@@ -65,9 +65,15 @@ If `git checkout jazzy` fails with *dubious ownership* inside the container:
 git config --global --add safe.directory /root/mycobot_ws/src
 ```
 
-### mycobot_description
+### mycobot_description (pinned upstream)
 
-Official [elephantrobotics/mycobot_ros2](https://github.com/elephantrobotics/mycobot_ros2) has no Jazzy branch. This workspace vendors `mycobot_ros2` (Humble branch) under `src/mycobot_ros2/`. If `rosdep` or build fails, install missing deps manually or pin a known-good commit.
+Official [elephantrobotics/mycobot_ros2](https://github.com/elephantrobotics/mycobot_ros2) has no Jazzy branch. This workspace **pins** a known Humble-branch commit in [`mycobot_ros2.repos`](mycobot_ros2.repos) and fetches it with:
+
+```bash
+bash /root/mycobot_ws/src/scripts/fetch-mycobot-ros2.sh
+```
+
+That script checks out the pinned SHA, writes `COLCON_IGNORE` on the upstream tree, and symlinks only `mycobot_description`, `mycobot_280jn`, and `mycobot_interfaces` into `src/`. Do not track a floating `humble` tip.
 
 ---
 
@@ -80,6 +86,8 @@ apt install -y python3.12-venv   # if venv creation fails
 bash /root/mycobot_ws/src/scripts/yolo-env-jazzy.sh
 source /root/yolo_env/bin/activate
 ```
+
+Versions are pinned in [`requirements-yolo-jazzy.txt`](requirements-yolo-jazzy.txt) (numpy 1.26.4, OpenCV 4.10.x, ultralytics 8.3.184, torch/torchvision CPU 2.6.0/0.21.0). Do not `pip install ultralytics` unpinned — OpenCV 5.x breaks `cv_bridge`.
 
 `yolo_cube_detector` auto-reexecs into `/root/yolo_env` when Ultralytics is not on the system Python. If you see `No module named ultralytics`, the venv was not created — run the script above.
 
@@ -247,13 +255,16 @@ After installing missing apt packages or rebuilding, **restart the launch** (Ctr
 
 | Component | Status |
 |---|---|
-| Gazebo Harmonic world load | Passed |
+| Gazebo Harmonic world load | Passed (simulation only — not hardware) |
 | `colcon build` (all packages in container) | Passed with `build_jazzy` / `install_jazzy` |
+| Automated Jazzy CI | `.github/workflows/jazzy-ci.yml` — clean image build, behavior `colcon test`, headless `/clock` smoke |
 | ros2_control + three controllers active | Passed after `jazzy-docker-deps.sh` |
-| MoveIt planning + execution (`cube_approach`) | Passed (acceleration limits + controller manager) |
-| YOLO detect + pixel_to_world + pick | Passed (OpenCV 4.x venv, default intrinsics) |
-| Sort sequence (`sort_cubes`) | Passed (red pick verified end-to-end) |
+| MoveIt planning + execution (`cube_approach`) | Passed in sim (acceleration limits + controller manager) |
+| YOLO detect + pixel_to_world + pick | Passed in sim (pinned OpenCV 4.x venv, default intrinsics) |
+| Sort sequence (`sort_cubes`) | Passed in sim (red pick verified end-to-end) |
 | Dataset generator (`gz service`) | Code ported; verify with Gazebo running |
+| Upstream `mycobot_ros2` | Pinned SHA in `mycobot_ros2.repos` |
+| Physical robot / real camera | **Not claimed** on this branch |
 
 ---
 

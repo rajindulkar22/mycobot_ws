@@ -5,19 +5,21 @@ import os
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
 from launch.actions import (
+    DeclareLaunchArgument,
     IncludeLaunchDescription,
+    OpaqueFunction,
     RegisterEventHandler,
     SetEnvironmentVariable,
     TimerAction,
 )
 from launch.event_handlers import OnProcessExit
 from launch.launch_description_sources import PythonLaunchDescriptionSource
-from launch.substitutions import Command
+from launch.substitutions import Command, LaunchConfiguration
 from launch_ros.actions import Node
 from launch_ros.parameter_descriptions import ParameterValue
 
 
-def generate_launch_description():
+def _launch_setup(context, *args, **kwargs):
     """Launch Gazebo, spawn myCobot, and activate its arm controllers."""
 
     simulation_share = get_package_share_directory("mycobot_280jn_sim")
@@ -54,13 +56,22 @@ def generate_launch_description():
         value_type=str,
     )
 
+    headless = LaunchConfiguration("headless").perform(context).lower() in (
+        "1",
+        "true",
+        "yes",
+        "on",
+    )
+    # -r starts physics; -s is server-only (no GUI) for CI / headless hosts.
+    gz_gui_flags = "-r -s -v 4" if headless else "-r -v 4"
+
     gazebo = IncludeLaunchDescription(
         PythonLaunchDescriptionSource(
             os.path.join(ros_gz_share, "launch", "gz_sim.launch.py")
         ),
-        # -r starts the physics loop. Controllers cannot activate while the
-        # simulation is paused.
-        launch_arguments={"gz_args": f"-r -v 4 {world_file}"}.items(),
+        launch_arguments={
+            "gz_args": f"{gz_gui_flags} {world_file}",
+        }.items(),
     )
 
     robot_state_publisher = Node(
@@ -190,19 +201,35 @@ def generate_launch_description():
         ],
     )
 
+    return [
+        SetEnvironmentVariable(
+            "IGN_GAZEBO_RESOURCE_PATH", resource_paths
+        ),
+        SetEnvironmentVariable(
+            "GZ_SIM_RESOURCE_PATH", resource_paths
+        ),
+        gazebo,
+        clock_bridge,
+        robot_state_publisher,
+        spawn_robot,
+        start_controllers_after_spawn,
+        camera_bridge,
+    ]
+
+
+def generate_launch_description():
+    """Launch Gazebo, spawn myCobot, and activate its arm controllers."""
+
     return LaunchDescription(
         [
-            SetEnvironmentVariable(
-                "IGN_GAZEBO_RESOURCE_PATH", resource_paths
+            DeclareLaunchArgument(
+                "headless",
+                default_value="false",
+                description=(
+                    "If true, run Gazebo server-only (-s) with no GUI "
+                    "(CI / headless smoke)."
+                ),
             ),
-            SetEnvironmentVariable(
-                "GZ_SIM_RESOURCE_PATH", resource_paths
-            ),
-            gazebo,
-            clock_bridge,
-            robot_state_publisher,
-            spawn_robot,
-            start_controllers_after_spawn,
-            camera_bridge,
+            OpaqueFunction(function=_launch_setup),
         ]
     )
