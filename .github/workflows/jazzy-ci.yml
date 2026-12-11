@@ -1,0 +1,153 @@
+name: Jazzy CI
+
+on:
+  push:
+    branches: [jazzy, 'cursor/**']
+  pull_request:
+    branches: [jazzy, main]
+
+concurrency:
+  group: jazzy-ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-test-smoke:
+    name: Build, test, headless smoke
+    runs-on: ubuntu-24.04
+    # Clean ROS 2 Jazzy environment (no host ROS install required).
+    container:
+      image: osrf/ros:jazzy-desktop-full-noble
+      options: --user root
+
+    defaults:
+      run:
+        shell: bash
+
+    steps:
+      # Job runs inside osrf/ros (no git-lfs by default); install before LFS checkout.
+      - name: Install git + git-lfs
+        run: |
+          set -euo pipefail
+          export DEBIAN_FRONTEND=noninteractive
+          apt-get update
+          apt-get install -y --no-install-recommends git git-lfs ca-certificates
+          git lfs install --system
+
+      - name: Checkout into colcon src/
+        uses: actions/checkout@v4
+        with:
+          path: src
+          lfs: true
+
+      - name: Install apt dependencies
+        run: |
+          set -euo pipefail
+          export DEBIAN_FRONTEND=noninteractive
+          apt-get update
+          apt-get install -y --no-install-recommends \
+            python3-colcon-common-extensions \
+            python3-rosdep \
+            python3-pip \
+            python3-vcstool \
+            python3-pytest \
+            git \
+            git-lfs \
+            ros-jazzy-ros-gz \
+            ros-jazzy-gz-ros2-control \
+            ros-jazzy-ros2-control \
+            ros-jazzy-ros2-controllers \
+            ros-jazzy-moveit \
+            ros-jazzy-moveit-configs-utils \
+            ros-jazzy-moveit-planners \
+            ros-jazzy-moveit-ros-planning-interface \
+            ros-jazzy-moveit-ros-move-group \
+            ros-jazzy-moveit-simple-controller-manager \
+            ros-jazzy-xacro \
+            ros-jazzy-robot-state-publisher \
+            ros-jazzy-joint-state-publisher \
+            ros-jazzy-cv-bridge \
+            ros-jazzy-controller-manager \
+            ros-jazzy-joint-trajectory-controller \
+            ros-jazzy-gripper-controllers \
+            ros-jazzy-ros-gz-bridge \
+            ros-jazzy-ros-gz-sim \
+            ros-jazzy-tf2-ros \
+            ros-jazzy-tf2-geometry-msgs \
+            ros-jazzy-control-msgs \
+            ros-jazzy-ament-copyright \
+            ros-jazzy-ament-flake8 \
+            ros-jazzy-ament-pep257
+
+      - name: Fetch pinned mycobot_ros2
+        working-directory: src
+        run: bash scripts/fetch-mycobot-ros2.sh
+
+      - name: colcon build (clean bases)
+        run: |
+          set -eo pipefail
+          # ROS setup.bash references optional unset vars; keep nounset off while sourcing.
+          # shellcheck disable=SC1091
+          source /opt/ros/jazzy/setup.bash
+          set -u
+          rm -rf build_jazzy install_jazzy log_jazzy
+          export COLCON_LOG_PATH="${PWD}/log_jazzy"
+          colcon build \
+            --symlink-install \
+            --build-base build_jazzy \
+            --install-base install_jazzy \
+            --packages-up-to \
+              mycobot_yolo_assets \
+              mycobot_280jn_sim \
+              mycobot_sim_projects \
+              mycobot_280jn_moveit_config \
+              mycobot_moveit_projects \
+            --event-handlers console_cohesion+
+
+      - name: colcon test + results
+        run: |
+          set -eo pipefail
+          # shellcheck disable=SC1091
+          source /opt/ros/jazzy/setup.bash
+          # shellcheck disable=SC1091
+          source install_jazzy/setup.bash
+          set -u
+          export COLCON_LOG_PATH="${PWD}/log_jazzy"
+
+          # Required: focused behavior tests (pixel→world, YOLO labels).
+          colcon test \
+            --build-base build_jazzy \
+            --install-base install_jazzy \
+            --packages-select mycobot_sim_projects \
+            --event-handlers console_cohesion+ \
+            --pytest-args -m behavior -q
+
+          echo "===== colcon test-result ====="
+          colcon test-result --test-result-base build_jazzy --verbose
+
+          # Clear console confirmation of the behavior suite.
+          python3 -m pytest \
+            src/mycobot_sim_projects/test/test_pixel_to_world.py \
+            src/mycobot_sim_projects/test/test_yolo_label.py \
+            -m behavior -v
+
+      - name: Headless launch smoke
+        run: |
+          set -eo pipefail
+          # shellcheck disable=SC1091
+          source /opt/ros/jazzy/setup.bash
+          # shellcheck disable=SC1091
+          source install_jazzy/setup.bash
+          set -u
+          export SMOKE_TIMEOUT_SEC=120
+          export SMOKE_CLOCK_WAIT_SEC=90
+          bash src/scripts/ci_headless_smoke.sh
+
+      - name: Upload colcon logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: jazzy-colcon-logs
+          path: |
+            log_jazzy/
+            build_jazzy/**/test_results/**
+          if-no-files-found: ignore

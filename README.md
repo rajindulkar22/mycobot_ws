@@ -3,7 +3,9 @@
 > **You are on the `jazzy` branch** — ROS 2 Jazzy + Gazebo Harmonic + Docker `mycobot-jazzy`.  
 > Stable Humble path: switch to **`main`** and use `mycobot-humble`. Full setup: [JAZZY_MIGRATION.md](JAZZY_MIGRATION.md).
 
-ROS 2 Jazzy workspace for the Elephant Robotics myCobot 280 Jetson Nano with adaptive gripper: RViz learning demos, Gazebo physics, hand-tuned pick-and-place, MoveIt 2 planning, and C++ MoveIt exercises.
+ROS 2 Jazzy **simulation** workspace for the Elephant Robotics myCobot 280 Jetson Nano with adaptive gripper: RViz learning demos, Gazebo physics, hand-tuned pick-and-place, MoveIt 2 planning, and C++ MoveIt exercises.
+
+**Scope:** Gazebo Harmonic + MoveIt in Docker. This branch is **not** a claim of physical-robot / hardware readiness — real-arm bring-up, camera TF calibration, and safety interlocks are out of scope here.
 
 **Environment:** Ubuntu host + Docker container `mycobot-jazzy` (Noble). Workspace bind-mount: `/home/raj/mycobot_ws` ↔ `/root/mycobot_ws`.
 
@@ -14,7 +16,9 @@ source /opt/ros/jazzy/setup.bash
 source /root/mycobot_ws/install_jazzy/setup.bash
 ```
 
-**Build artifacts:** use `build_jazzy/`, `install_jazzy/`, `log_jazzy/` inside the container. Do not mix with Humble `build/` / `install/` on **`main`**.
+**Build artifacts:** use `build_jazzy/`, `install_jazzy/`, `log_jazzy/` inside the container (gitignored). Do not mix with Humble `build/` / `install/` on **`main`**.
+
+**CI:** GitHub Actions workflow [.github/workflows/jazzy-ci.yml](.github/workflows/jazzy-ci.yml) builds in a clean `osrf/ros:jazzy-desktop-full-noble` image, runs `colcon test` (behavior suite), and a headless Gazebo `/clock` smoke launch.
 
 Docker setup, X11, and host-vs-container rules: [myCobot_280_JN_Docker_Simulation_Guide.md](myCobot_280_JN_Docker_Simulation_Guide.md).
 
@@ -70,7 +74,7 @@ Docker setup, X11, and host-vs-container rules: [myCobot_280_JN_Docker_Simulatio
 
 | Package | Purpose | Key files |
 |---------|---------|-----------|
-| [`mycobot_ros2/`](mycobot_ros2/) | Upstream Elephant Robotics (`humble` branch) | Slider GUIs, descriptions |
+| `mycobot_ros2/` (gitignored checkout) | Upstream Elephant Robotics — **pinned** via [`mycobot_ros2.repos`](mycobot_ros2.repos) + [`scripts/fetch-mycobot-ros2.sh`](scripts/fetch-mycobot-ros2.sh) | `mycobot_description`, `mycobot_280jn`, `mycobot_interfaces` |
 | [`mycobot_280jn_sim/`](mycobot_280jn_sim/) | Gazebo sim | `gazebo_sim.launch.py`, `mycobot_table.sdf`, `controllers.yaml`, URDF |
 | [`mycobot_sim_projects/`](mycobot_sim_projects/) | Python nodes + vision/AI | `yolo_cube_detector`, `generate_yolo_dataset`, `color_cube_detector`, [README](mycobot_sim_projects/README.md), [YOLO handoff](mycobot_sim_projects/YOLO_VISION_GUIDED_PICK_AND_PLACE.md) |
 | [`mycobot_yolo_assets/`](mycobot_yolo_assets/) | YOLO dataset + weights (GitHub) | `assets/dataset/`, `assets/runs/cube_detector/weights/best.pt`, `assets/yolo11n.pt` |
@@ -134,6 +138,9 @@ One-time deps inside `mycobot-jazzy`:
 ```bash
 source /opt/ros/jazzy/setup.bash
 bash /root/mycobot_ws/src/scripts/jazzy-docker-deps.sh
+# Pins mycobot_ros2 to the commit in mycobot_ros2.repos (not a floating branch tip).
+bash /root/mycobot_ws/src/scripts/fetch-mycobot-ros2.sh
+# Pins numpy / OpenCV 4.x / ultralytics / torch — see requirements-yolo-jazzy.txt
 bash /root/mycobot_ws/src/scripts/yolo-env-jazzy.sh
 ```
 
@@ -157,6 +164,14 @@ colcon build --symlink-install \
   mycobot_yolo_assets mycobot_280jn_sim mycobot_sim_projects \
   mycobot_280jn_moveit_config mycobot_moveit_projects
 source install_jazzy/setup.bash
+```
+
+Behavior tests (no Gazebo):
+
+```bash
+colcon test --build-base build_jazzy --install-base install_jazzy \
+  --packages-select mycobot_sim_projects --pytest-args -m behavior
+colcon test-result --test-result-base build_jazzy --verbose
 ```
 
 Rebuild after editing any of those packages. **Full Gazebo restart** required after world/URDF or MoveIt config changes.
@@ -821,7 +836,7 @@ Camera pose validated to avoid arm occlusion during grasp: **(0.30, -0.25, 1.30)
 
 ### Install YOLO environment (one-time)
 
-Use the Jazzy script (Python 3.12, pins OpenCV 4.x + numpy&lt;2):
+Use the Jazzy script (Python 3.12). Pins live in [`requirements-yolo-jazzy.txt`](requirements-yolo-jazzy.txt) (OpenCV 4.10.x, numpy 1.26.4, ultralytics 8.3.184, torch CPU 2.6.0) — do not install unpinned “latest” wheels:
 
 ```bash
 apt install -y python3.12-venv   # if venv creation fails
@@ -852,8 +867,7 @@ If pip reports a hash mismatch, purge cache and retry — **never** disable veri
 
 ```bash
 python3 -m pip cache purge
-python3 -m pip install --no-cache-dir --retries 10 --timeout 120 \
-  "numpy>=1.23.5,<2" ultralytics
+bash /root/mycobot_ws/src/scripts/yolo-env-jazzy.sh
 ```
 
 ### Build after YOLO integration

@@ -21,6 +21,7 @@ import time
 
 import rclpy
 from geometry_msgs.msg import PointStamped
+from mycobot_sim_projects.vision_geometry import convert_pixel_to_world
 from rclpy.node import Node
 from rclpy.qos import qos_profile_sensor_data
 from sensor_msgs.msg import CameraInfo
@@ -121,23 +122,19 @@ class PixelToWorld(Node):
         u = message.point.x
         v = message.point.y
 
-        # Vertical distance from camera to table plane (metres).
-        depth = self.camera_z - self.object_z
-
         # Pinhole projection inverted for a downward-facing camera:
         #   pixel offset from image centre  →  offset on table  →  add camera position
-        #
-        # (cy - v): row increases downward in the image; world +X is "forward"
-        #            on the table relative to this camera mount.
-        # (u - cx): column increases rightward; world +Y uses opposite sign.
-        world_x = (
-            self.camera_x
-            + (self.cy - v) * depth / self.fy
-        )
-
-        world_y = (
-            self.camera_y
-            - (u - self.cx) * depth / self.fx
+        world_x, world_y, world_z = convert_pixel_to_world(
+            u,
+            v,
+            camera_x=self.camera_x,
+            camera_y=self.camera_y,
+            camera_z=self.camera_z,
+            object_z=self.object_z,
+            fx=self.fx,
+            fy=self.fy,
+            cx=self.cx,
+            cy=self.cy,
         )
 
         # PointStamped carries frame + timestamp so MoveIt/TF know what this means.
@@ -147,7 +144,7 @@ class PixelToWorld(Node):
 
         result.point.x = world_x
         result.point.y = world_y
-        result.point.z = self.object_z  # cube sits on the table at known height
+        result.point.z = world_z  # cube sits on the table at known height
 
         self.world_publisher.publish(result)
 
@@ -158,7 +155,7 @@ class PixelToWorld(Node):
             self.get_logger().info(
                 f"Pixel ({u:.1f}, {v:.1f}) -> "
                 f"world ({world_x:.4f}, "
-                f"{world_y:.4f}, {self.object_z:.4f}) m"
+                f"{world_y:.4f}, {world_z:.4f}) m"
             )
             self.last_log_time = now
 

@@ -127,29 +127,29 @@ The robot is spawned at Gazebo `z=0.405 m`; therefore MoveIt uses `z_moveit = z_
 
 ## Install YOLO
 
+On the **`jazzy`** branch, use the pinned installer (versions in
+[`requirements-yolo-jazzy.txt`](../requirements-yolo-jazzy.txt)):
+
 ```bash
-apt update
-apt install -y python3-pip python3-venv
-python3 -m venv --system-site-packages /root/yolo_env
+apt install -y python3.12-venv
+bash /root/mycobot_ws/src/scripts/yolo-env-jazzy.sh
 source /root/yolo_env/bin/activate
-python3 -m pip install "numpy<2"
-python3 -m pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
-python3 -m pip install ultralytics
 ```
+
+Do not `pip install ultralytics` unpinned — OpenCV 5.x breaks `cv_bridge`.
 
 If a download reports a hash mismatch, never disable verification. Retry safely:
 
 ```bash
 python3 -m pip cache purge
-python3 -m pip install --no-cache-dir --retries 10 --timeout 120 \
-  "numpy>=1.23.5,<2" ultralytics
+bash /root/mycobot_ws/src/scripts/yolo-env-jazzy.sh
 ```
 
 Verify:
 
 ```bash
-source /opt/ros/humble/setup.bash
-source /root/mycobot_ws/install/setup.bash
+source /opt/ros/jazzy/setup.bash
+source /root/mycobot_ws/install_jazzy/setup.bash
 source /root/yolo_env/bin/activate
 python3 - <<'PY'
 import torch, ultralytics, cv2

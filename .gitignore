@@ -1,7 +1,17 @@
 build/
 install/
 log/
+build_jazzy/
+install_jazzy/
+log_jazzy/
+.colcon_log/
 __pycache__/
 *.pyc
 *.orig
+# Upstream Elephant Robotics checkout (see mycobot_ros2.repos + fetch script).
 mycobot_ros2/
+# Symlinks created by scripts/fetch-mycobot-ros2.sh
+mycobot_description
+mycobot_280jn
+mycobot_interfaces
+.pytest_cache/

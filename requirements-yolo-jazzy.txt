@@ -1,0 +1,13 @@
+# Pinned YOLO / vision stack for ROS 2 Jazzy (Python 3.12) venv.
+# Install with scripts/yolo-env-jazzy.sh (PyTorch CPU wheels from the
+# pytorch.org CPU index). Do not use OpenCV 5.x — it breaks cv_bridge.
+#
+# Recorded against: ultralytics 8.3.184 + torch 2.6.0+cpu (2026-03).
+# Bump deliberately; keep opencv-python-headless on the 4.8–4.10 line.
+
+numpy==1.26.4
+opencv-python-headless==4.10.0.84
+ultralytics==8.3.184
+# Installed from https://download.pytorch.org/whl/cpu (not PyPI):
+#   torch==2.6.0
+#   torchvision==0.21.0
